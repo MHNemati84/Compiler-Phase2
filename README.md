@@ -31,6 +31,7 @@ make test
 |---|---|
 | [docs/lexical-rules.md](docs/lexical-rules.md) | قواعد رسمی توکن‌ها، اولویت‌ها و قرارداد موقعیت |
 | [docs/grammar.ebnf](docs/grammar.ebnf) | گرامر کامل پیاده‌شده |
+| [docs/parser-notes.md](docs/parser-notes.md) | راهنمای گرامر، تقدم عملگرها، Lookahead و بازیابی خطا |
 | [docs/design.md](docs/design.md) | نسخهٔ مرجع، فرض‌ها، تصمیم‌های Parser و AST، و بازیابی خطا |
 | [tests/test_cli.py](tests/test_cli.py) | آزمون‌های ورودی معتبر و نامعتبر و آزمون صحت هر دو قالب خروجی |
 

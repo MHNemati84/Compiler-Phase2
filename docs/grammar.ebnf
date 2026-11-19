@@ -1,5 +1,6 @@
 (* Project dialect. Keywords and punctuation are quoted terminals. Upper-case
-   names denote lexer tokens. See lexical-rules.md and design.md. *)
+   names denote lexer tokens. See lexical-rules.md, parser-notes.md and
+   design.md for exact parser decisions and recovery behavior. *)
 
 program              = { declaration }, EOF ;
 declaration          = IDENTIFIER, ":", ( function_tail | variable_tail ) ;
