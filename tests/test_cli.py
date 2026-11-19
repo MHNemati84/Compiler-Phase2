@@ -316,6 +316,36 @@ class CliTest(unittest.TestCase):
         ):
             self.assertIn(expected, result.stdout)
 
+    def test_highlighting_distinguishes_function_names_from_variables(self):
+        source = (b"f: function integer (); f_value: integer = 2; "
+                  b"main: function integer () = { print f_value; return f(); }")
+        html = run("--html", source)
+        ansi = run("--ansi", source)
+        self.assert_ok(html)
+        self.assert_ok(ansi)
+        self.assertEqual(html.stdout.count(b'<span class="fn">f</span>'), 2)
+        self.assertEqual(html.stdout.count(b'<span class="fn">main</span>'), 1)
+        self.assertNotIn(b'<span class="fn">f_value</span>', html.stdout)
+        self.assertIn(b'print</span> f_value;', html.stdout)
+        self.assertEqual(ansi.stdout.count(b"\x1b[33mf\x1b[0m"), 2)
+        self.assertNotIn(b"\x1b[33mf_value\x1b[0m", ansi.stdout)
+        self.assertEqual(ANSI.sub(b"", ansi.stdout), source)
+
+    def test_highlighting_preserves_escaped_literals_and_plain_identifiers(self):
+        source = (b'main: function integer () = { x: integer = 4; '
+                  b'print x, true, "<x>&"; return x; }')
+        html = run("--html", source)
+        ansi = run("--ansi", source)
+        self.assert_ok(html)
+        self.assert_ok(ansi)
+        self.assertIn(b'<span class="text">&quot;&lt;x&gt;&amp;&quot;</span>', html.stdout)
+        self.assertIn(b'<span class="bool">true</span>', html.stdout)
+        self.assertNotIn(b'<span class="fn">x</span>', html.stdout)
+        parser = CodeText()
+        parser.feed(html.stdout.decode("utf-8"))
+        self.assertEqual("".join(parser.parts).encode("utf-8"), source)
+        self.assertEqual(ANSI.sub(b"", ansi.stdout), source)
+
     def test_usage_and_missing_file(self):
         result = subprocess.run([BINARY, "--html"], capture_output=True, timeout=3)
         self.assertEqual(result.returncode, 2)
@@ -327,4 +357,5 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
 
