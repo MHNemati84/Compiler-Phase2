@@ -1,0 +1,9 @@
+broken: function integer () = {
+    first: integer = ;
+    text: string = "missing closing quote
+    @
+    print "this statement survives";
+    return 0;
+}
+later: integer = 42;
+/* missing end of comment

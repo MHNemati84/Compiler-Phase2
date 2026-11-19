@@ -1,0 +1,17 @@
+// A prototype, a definition and a call
+square: function integer (value: integer);
+
+square: function integer (value: integer) = {
+    return value ^ 2;
+}
+
+main: function integer () = {
+    values: array [3] integer = {1, 2, 3};
+    index: integer = 0;
+    for (index = 0; index < 3; index++) {
+        if (values[index] != 0 && true) {
+            print "square: ", square(values[index]), '\n';
+        }
+    }
+    return 0;
+}

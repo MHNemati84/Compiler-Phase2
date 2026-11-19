@@ -1,0 +1,223 @@
+import re
+import subprocess
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BINARY = ROOT / "build" / "bminor"
+ANSI = re.compile(rb"\x1b\[[0-9;]*m")
+
+
+class CodeText(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_code = False
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "code":
+            self.in_code = True
+
+    def handle_endtag(self, tag):
+        if tag == "code":
+            self.in_code = False
+
+    def handle_data(self, data):
+        if self.in_code:
+            self.parts.append(data)
+
+
+def run(mode, source):
+    return subprocess.run(
+        [str(BINARY), mode, "-"], input=source, capture_output=True, timeout=3
+    )
+
+
+def function(body):
+    return b"main: function integer () = {" + body + b"}"
+
+
+class CliTest(unittest.TestCase):
+    def assert_ok(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+
+    def test_longest_match_and_keyword_boundary(self):
+        result = run("--tokens", b"return returnValue <= < = ++ + /*x*/ / //y\ntrue true1")
+        self.assert_ok(result)
+        self.assertEqual(
+            [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()],
+            b"return IDENTIFIER <= < = ++ + COMMENT / COMMENT true IDENTIFIER EOF".split(),
+        )
+
+    def test_operators_and_separators(self):
+        spellings = b"++ -- == != <= >= && || ( ) [ ] { } : ; , = + - * / % ^ ! < >"
+        result = run("--tokens", spellings)
+        self.assert_ok(result)
+        labels = [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()]
+        self.assertEqual(labels, spellings.split() + [b"EOF"])
+
+    def test_positions_and_eof(self):
+        result = run("--tokens", b"/*\r\n  */\r\n\tvalue:\rnext\n")
+        self.assert_ok(result)
+        self.assertIn(b'<stdin>:3:2 IDENTIFIER "value"', result.stdout)
+        self.assertIn(b'<stdin>:4:1 IDENTIFIER "next"', result.stdout)
+        self.assertIn(b'<stdin>:5:1 EOF ""', result.stdout)
+
+    def test_escaped_delimiters_and_character_errors(self):
+        valid = br'''"a\"&b" '\'' '\\' '\n' '\0' '\q' ""'''
+        result = run("--tokens", valid)
+        self.assert_ok(result)
+        self.assertEqual(
+            [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()],
+            b"STRING_LITERAL CHAR_LITERAL CHAR_LITERAL CHAR_LITERAL CHAR_LITERAL "
+            b"CHAR_LITERAL STRING_LITERAL EOF".split(),
+        )
+        result = run("--tokens", b"'' 'ab' '\n@\n'\t'\nnext")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.count(b"INVALID"), 5)
+        self.assertIn(b"unterminated character literal", result.stderr)
+        self.assertIn(b'<stdin>:4:1 IDENTIFIER "next"', result.stdout)
+
+    def test_identifier_and_string_limits(self):
+        name = b"x" * 256
+        content = br"\n" * 256
+        self.assert_ok(run("--tokens", name + b' "' + content + b'"'))
+        result = run("--tokens", name + b'x "' + content + b'x"')
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.count(b"INVALID"), 2)
+        self.assertIn(b"identifier exceeds", result.stderr)
+        self.assertIn(b"string literal exceeds", result.stderr)
+
+    def test_demo_ast_and_source_locations(self):
+        source = (ROOT / "examples" / "demo.bminor").read_bytes()
+        result = run("--ast", source)
+        self.assert_ok(result)
+        for node in (b"FunctionDecl", b"Parameter", b"ArrayType", b"ArrayInitializer",
+                     b"ForStmt", b"IfStmt", b"SubscriptExpr", b"CallExpr", b"CharLiteral"):
+            self.assertIn(node, result.stdout)
+        self.assertIn(b'FunctionDecl "square" @2:1-', result.stdout)
+        self.assertIn(b"type=null", result.stdout)
+
+    def test_precedence_and_associativity(self):
+        result = run("--ast", function(b"a=b=c; a+b*c; a-b-c; -a^b^c;"))
+        self.assert_ok(result)
+        operators = [line.split(b" @")[0] for line in result.stdout.splitlines()
+                     if b"Expr \"" in line]
+        self.assertEqual(operators, [
+            b'        AssignmentExpr "="', b'          AssignmentExpr "="',
+            b'        BinaryExpr "+"', b'          BinaryExpr "*"',
+            b'        BinaryExpr "-"', b'          BinaryExpr "-"',
+            b'        BinaryExpr "^"', b'          UnaryExpr "-"', b'          BinaryExpr "^"',
+        ])
+        tree = result.stdout.decode()
+        self.assertRegex(tree, r'(?m)^          BinaryExpr "-" .*\n            Identifier "a"')
+
+    def test_else_attaches_to_innermost_if(self):
+        result = run("--ast", function(b"if(a)if(b)return 1;else return 2;"))
+        self.assert_ok(result)
+        self.assertRegex(result.stdout, rb'(?m)^          ReturnStmt .+\n +IntegerLiteral "2" .+\n        \(absent\)')
+
+    def test_function_prototypes_void_and_parameter_arrays(self):
+        source = (b"f: function void (a: array [] integer);"
+                  b"f: function void(a: array [] integer)={for(;;){} return;}")
+        result = run("--ast", source)
+        self.assert_ok(result)
+        self.assertEqual(result.stdout.count(b'FunctionDecl "f"'), 2)
+        self.assertIn(b"ArrayType", result.stdout)
+
+    def test_nested_arrays_and_call_arguments(self):
+        result = run("--ast", function(
+            b"a: array[2] array[2] integer = {{1,2},{3,4}}; print f(a[1][0],true);"
+        ))
+        self.assert_ok(result)
+        self.assertEqual(result.stdout.count(b"ArrayInitializer"), 3)
+        self.assertEqual(result.stdout.count(b"SubscriptExpr"), 2)
+
+    def test_recovery_in_block_and_at_file_scope(self):
+        source = b"wrong: integer = ; " + function(b"x: integer = ; @ print 2; return 0;")
+        result = run("--ast", source + b"tail: boolean = true;")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"syntax error:"), 2)
+        self.assertEqual(result.stderr.count(b"lexical error:"), 1)
+        self.assertIn(b"PrintStmt", result.stdout)
+        self.assertIn(b"ReturnStmt", result.stdout)
+        self.assertIn(b'VariableDecl "tail"', result.stdout)
+
+    def test_missing_semicolon_keeps_following_statement(self):
+        result = run("--ast", function(b"x: integer = 1 return 2;"))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"syntax error:"), 1)
+        self.assertIn(b"ReturnStmt", result.stdout)
+
+    def test_unterminated_string_comment_and_following_code(self):
+        result = run("--ast", b'x:string="abc\ny:integer=9;\n/* comment')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"<stdin>:1:10: lexical error: unterminated string literal", result.stderr)
+        self.assertIn(b"<stdin>:3:1: lexical error: unterminated block comment", result.stderr)
+        self.assertIn(b'VariableDecl "y"', result.stdout)
+
+    def test_unexpected_braces_and_eof(self):
+        result = run("--ast", b"} broken: function integer () = {return 4;")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"expected IDENTIFIER, found }", result.stderr)
+        self.assertIn(b"expected }, found EOF", result.stderr)
+        self.assertIn(b"ReturnStmt", result.stdout)
+
+    def test_while_is_reserved_without_a_statement_production(self):
+        self.assert_ok(run("--tokens", b"while whileValue"))
+        result = run("--ast", function(b"while(x) {} return 1;"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"while is reserved", result.stderr)
+        self.assertIn(b"ReturnStmt", result.stdout)
+
+    def test_nested_function_is_rejected_and_next_statement_survives(self):
+        result = run("--ast", function(b"nested: function void () = {} return 1;"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"only allowed at file scope", result.stderr)
+        self.assertIn(b"ReturnStmt", result.stdout)
+
+    def test_html_and_ansi_reconstruct_source_and_color_calls(self):
+        source = (b'\n\t// < &\r\n'
+                  b'f: function void (); main: function integer () = {\n'
+                  b'    f(); print f, "<script>&";\n}'
+                  b'\n  ')
+        html = run("--html", source)
+        ansi = run("--ansi", source)
+        self.assert_ok(html)
+        self.assert_ok(ansi)
+        self.assertIn(b'&lt;script&gt;&amp;', html.stdout)
+        self.assertNotIn(b'<script>', html.stdout)
+        self.assertEqual(html.stdout.count(b'<span class="fn">f</span>'), 2)
+        self.assertIn(b' f,', html.stdout)
+        parser = CodeText()
+        parser.feed(html.stdout.decode("utf-8"))
+        self.assertEqual("".join(parser.parts).encode(), source)
+        self.assertEqual(ANSI.sub(b"", ansi.stdout), source)
+        self.assertEqual(ansi.stdout.count(b"\x1b[33mf\x1b[0m"), 2)
+
+    def test_invalid_token_and_syntax_error_are_highlighted(self):
+        result = run("--html", function(b"@; return +;"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b'<span class="err">@</span>', result.stdout)
+        self.assertIn(b'<span class="err">+</span>', result.stdout)
+
+    def test_empty_input_and_deep_input(self):
+        self.assert_ok(run("--ast", b""))
+        result = run("--ast", function(b"return " + b"(" * 2000 + b"1" + b")" * 2000 + b";"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(b"maximum syntactic nesting", result.stderr)
+        self.assert_ok(run("--html", function(b"x=" + b"1+" * 4000 + b"1;")))
+
+    def test_usage_and_missing_file(self):
+        result = subprocess.run([BINARY, "--html"], capture_output=True, timeout=3)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"Usage:", result.stderr)
+        result = subprocess.run([BINARY, ROOT / "no-such-file"], capture_output=True, timeout=3)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn(b"cannot open", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
