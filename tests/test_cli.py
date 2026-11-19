@@ -285,6 +285,37 @@ class CliTest(unittest.TestCase):
         self.assertIn(b"PrintStmt", result.stdout)
         self.assertIn(b"ReturnStmt", result.stdout)
 
+    def test_ast_spans_track_multiline_declarations(self):
+        source = b"first: integer = 7;\nsecond: boolean = true;\n"
+        result = run("--ast", source)
+        self.assert_ok(result)
+        for expected in (
+            b"Program @1:1-3:1 type=null",
+            b'VariableDecl "first" @1:1-1:20 type=null',
+            b'IntegerLiteral "7" @1:18-1:19 type=null',
+            b'VariableDecl "second" @2:1-2:24 type=null',
+            b'BoolLiteral "true" @2:19-2:23 type=null',
+        ):
+            self.assertIn(expected, result.stdout)
+
+    def test_ast_spans_handle_crlf_tabs_and_nested_expressions(self):
+        source = (b"\r\nmain: function integer () = {\r\n"
+                  b"\tprint (4+5);\r\n\treturn 0;\r\n}\r\n")
+        result = run("--ast", source)
+        self.assert_ok(result)
+        for expected in (
+            b"Program @2:1-6:1 type=null",
+            b'FunctionDecl "main" @2:1-5:2 type=null',
+            b"Block @2:29-5:2 type=null",
+            b"PrintStmt @3:2-3:14 type=null",
+            b"GroupExpr @3:8-3:13 type=null",
+            b'BinaryExpr "+" @3:9-3:12 type=null',
+            b'IntegerLiteral "4" @3:9-3:10 type=null',
+            b'IntegerLiteral "5" @3:11-3:12 type=null',
+            b"ReturnStmt @4:2-4:11 type=null",
+        ):
+            self.assertIn(expected, result.stdout)
+
     def test_usage_and_missing_file(self):
         result = subprocess.run([BINARY, "--html"], capture_output=True, timeout=3)
         self.assertEqual(result.returncode, 2)
