@@ -256,19 +256,33 @@ class CliTest(unittest.TestCase):
     def test_parentheses_override_arithmetic_precedence(self):
         result = run("--ast", function(b"print (a+b)*c; return 0;"))
         self.assert_ok(result)
-        self.assertRegex(
-            result.stdout,
-            rb'BinaryExpr "\*" [^\n]*\n +GroupExpr[^\n]*\n +BinaryExpr "\+"'
-        )
+        self.assertRegex(result.stdout, rb'BinaryExpr "\*"[^\n]*\n +GroupExpr[^\n]*\n +BinaryExpr "\+"')
         self.assertIn(b"ReturnStmt", result.stdout)
 
     def test_assignment_preserves_nested_expression_structure(self):
         result = run("--ast", function(b"a=b+c*d; return 0;"))
         self.assert_ok(result)
-        self.assertRegex(
-            result.stdout,
-            rb'AssignmentExpr "="[^\n]*\n +Identifier "a"[^\n]*\n +BinaryExpr "\+"[^\n]*\n +Identifier "b"[^\n]*\n +BinaryExpr "\*"'
-        )
+        self.assertRegex(result.stdout, rb'AssignmentExpr "="[^\n]*\n +Identifier "a"[^\n]*\n +BinaryExpr "\+"[^\n]*\n +Identifier "b"[^\n]*\n +BinaryExpr "\*"')
+        self.assertIn(b"ReturnStmt", result.stdout)
+
+    def test_file_scope_recovery_keeps_multiple_following_declarations(self):
+        source = b"broken: integer = ; first: integer = 1; second: boolean = true;"
+        result = run("--ast", source)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"syntax error:"), 1)
+        self.assertIn(b"expected expression, found ;", result.stderr)
+        self.assertIn(b"Error @", result.stdout)
+        self.assertIn(b'VariableDecl "first"', result.stdout)
+        self.assertIn(b'VariableDecl "second"', result.stdout)
+
+    def test_nested_block_recovery_preserves_outer_statements(self):
+        source = function(b"if (true) { x: integer = ; } print 7; return 0;")
+        result = run("--ast", source)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr.count(b"syntax error:"), 1)
+        self.assertIn(b"IfStmt", result.stdout)
+        self.assertIn(b"Error @", result.stdout)
+        self.assertIn(b"PrintStmt", result.stdout)
         self.assertIn(b"ReturnStmt", result.stdout)
 
     def test_usage_and_missing_file(self):
