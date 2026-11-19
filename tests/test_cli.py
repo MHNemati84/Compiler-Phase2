@@ -51,6 +51,49 @@ class CliTest(unittest.TestCase):
             b"return IDENTIFIER <= < = ++ + COMMENT / COMMENT true IDENTIFIER EOF".split(),
         )
 
+    def test_keywords_are_case_sensitive_and_require_exact_match(self):
+        source = b"if if1 _if IF If true TRUE boolean boolean_"
+        result = run("--tokens", source)
+        self.assert_ok(result)
+        kinds = [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()]
+        self.assertEqual(kinds, [
+            b"if", b"IDENTIFIER", b"IDENTIFIER", b"IDENTIFIER",
+            b"IDENTIFIER", b"true", b"IDENTIFIER", b"boolean",
+            b"IDENTIFIER", b"EOF",
+        ])
+
+    def test_adjacent_symbols_use_maximal_munch(self):
+        source = b"a++--b<=c>=d==e!=f&&g||h"
+        result = run("--tokens", source)
+        self.assert_ok(result)
+        kinds = [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()]
+        self.assertEqual(kinds, [
+            b"IDENTIFIER", b"++", b"--", b"IDENTIFIER", b"<=",
+            b"IDENTIFIER", b">=", b"IDENTIFIER", b"==",
+            b"IDENTIFIER", b"!=", b"IDENTIFIER", b"&&",
+            b"IDENTIFIER", b"||", b"IDENTIFIER", b"EOF",
+        ])
+
+    def test_comments_do_not_consume_following_code(self):
+        source = b"x/*block*/y//line comment\nreturn 42;"
+        result = run("--tokens", source)
+        self.assert_ok(result)
+        kinds = [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()]
+        self.assertEqual(kinds, [
+            b"IDENTIFIER", b"COMMENT", b"IDENTIFIER", b"COMMENT",
+            b"return", b"INTEGER_LITERAL", b";", b"EOF",
+        ])
+        self.assertIn(b'<stdin>:2:1 return "return"', result.stdout)
+
+    def test_invalid_byte_does_not_hide_surrounding_tokens(self):
+        result = run("--tokens", b"before @ after")
+        self.assertEqual(result.returncode, 1)
+        kinds = [line.split(maxsplit=2)[1] for line in result.stdout.splitlines()]
+        self.assertEqual(kinds, [
+            b"IDENTIFIER", b"INVALID", b"IDENTIFIER", b"EOF",
+        ])
+        self.assertIn(b"lexical error:", result.stderr)
+
     def test_operators_and_separators(self):
         spellings = b"++ -- == != <= >= && || ( ) [ ] { } : ; , = + - * / % ^ ! < >"
         result = run("--tokens", spellings)
@@ -221,3 +264,4 @@ class CliTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
