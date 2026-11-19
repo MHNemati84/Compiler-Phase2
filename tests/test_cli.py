@@ -253,6 +253,24 @@ class CliTest(unittest.TestCase):
         self.assertIn(b"maximum syntactic nesting", result.stderr)
         self.assert_ok(run("--html", function(b"x=" + b"1+" * 4000 + b"1;")))
 
+    def test_parentheses_override_arithmetic_precedence(self):
+        result = run("--ast", function(b"print (a+b)*c; return 0;"))
+        self.assert_ok(result)
+        self.assertRegex(
+            result.stdout,
+            rb'BinaryExpr "\*" [^\n]*\n +GroupExpr[^\n]*\n +BinaryExpr "\+"'
+        )
+        self.assertIn(b"ReturnStmt", result.stdout)
+
+    def test_assignment_preserves_nested_expression_structure(self):
+        result = run("--ast", function(b"a=b+c*d; return 0;"))
+        self.assert_ok(result)
+        self.assertRegex(
+            result.stdout,
+            rb'AssignmentExpr "="[^\n]*\n +Identifier "a"[^\n]*\n +BinaryExpr "\+"[^\n]*\n +Identifier "b"[^\n]*\n +BinaryExpr "\*"'
+        )
+        self.assertIn(b"ReturnStmt", result.stdout)
+
     def test_usage_and_missing_file(self):
         result = subprocess.run([BINARY, "--html"], capture_output=True, timeout=3)
         self.assertEqual(result.returncode, 2)
