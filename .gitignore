@@ -1,2 +1,31 @@
+# Compiled output and local build directories
 /build/
+/build-*/
+/cmake-build-*/
+/CMakeFiles/
+/CMakeCache.txt
+/compile_commands.json
+*.o
+*.obj
+*.exe
+*.dll
+*.pdb
+
+# Python test caches and temporary files
 __pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.vs/
+.DS_Store
+Thumbs.db
+
+# Generated reports and local preview output
+/demo.html
+/test-results.xml
+*.gcda
+*.gcno
+*.gcov
