@@ -20,6 +20,20 @@ make test
 `c++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude src/*.cpp -o bminor`
 کافی است.
 
+### ساخت و اجرای آزمون‌ها در Windows PowerShell (بدون Make)
+
+پیش‌نیازها: `g++` سازگار با C++17 (برای نمونه MSYS2 UCRT64)، Python 3، و
+قرار داشتن هر دو دستور در `PATH` ویندوز. از ریشهٔ پروژه اجرا کنید:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-and-test.ps1
+```
+
+اسکریپت از هر پوشه‌ای قابل اجراست، فایل‌های `src/*.cpp` را به
+`build/bminor.exe` کامپایل می‌کند، و در صورت موفقیت کامپایل،
+`tests/test_cli.py` را اجرا می‌کند. در صورت خطای کامپایل یا تست، با خطا
+متوقف می‌شود. پوشهٔ `build` از پیش در `.gitignore` قرار دارد.
+
 اگر قالب خروجی را مشخص نکنید، ANSI انتخاب می‌شود. به‌جای نام فایل می‌توان
 `-` را برای standard input داد. تشخیص‌های خطا روی stderr و خروجی انتخاب‌شده
 روی stdout نوشته می‌شوند. کد خروج ۰ یعنی موفقیت، ۱ یعنی خطای منبع و ۲ یعنی
