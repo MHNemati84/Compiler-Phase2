@@ -282,6 +282,17 @@ f(g(a_int), |"""
         self.assertEqual(c["context"], "expression")
         self.assertIsNone(c["expected_type"])
 
+    def test_completion_recovers_at_declaration_after_bad_call(self):
+        prefix = ("f:function void(c:char); "
+                  "main:function integer()={ num:integer=1; ch:char='a'; ")
+        for broken in ("f(\n", "f((\n", "f(num[\n"):
+            with self.subTest(broken=broken):
+                c=complete(prefix+broken+"next:integer= nu|; return 0;}")
+                self.assertEqual(c["context"], "expression")
+                self.assertIsNone(c["expected_type"])
+                self.assertEqual([s["name"] for s in c["suggestions"]], ["num"])
+                self.assertEqual(c["suggestions"][0]["rank"], 0)
+
     def test_parser_keeps_declaration_after_unfinished_call(self):
         src = ("f:function void(c:char); "
                "main:function integer()={ f(\n next:integer=1; print next; return 0;}")

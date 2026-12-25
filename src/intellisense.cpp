@@ -21,6 +21,7 @@ struct Frame {
     SymbolId callee{no_id};
     std::size_t argument{};
     bool for_header{};
+    bool parameter_list{};
 };
 
 bool statement_keyword(K k) {
@@ -128,6 +129,9 @@ Completion complete(const Source& source, const std::vector<Token>& tokens,
             Frame frame{tok.kind};
             frame.for_header = tok.kind == K::LeftParen && i > 0 && before[i-1].kind == K::For;
             if (tok.kind == K::LeftParen && i) {
+                // A function header is the one valid occurrence of a
+                // declaration colon inside a parameter list.
+                frame.parameter_list = i >= 2 && before[i-2].kind == K::Function;
                 std::size_t j = i;
                 // Unwrap a parenthesized identifier, e.g. ((f))(argument).
                 std::size_t groups = 0;
@@ -153,10 +157,14 @@ Completion complete(const Source& source, const std::vector<Token>& tokens,
             if (!stack.empty()) stack.pop_back();
         } else if (tok.kind == K::Comma && !stack.empty()) {
             ++stack.back().argument;
-        } else if (tok.kind == K::Semicolon || statement_keyword(tok.kind)) {
+        } else if (tok.kind == K::Semicolon || statement_keyword(tok.kind) ||
+                   (tok.kind == K::Colon && i && before[i-1].kind == K::Identifier &&
+                    (stack.empty() || !stack.back().parameter_list))) {
             // Recover at a statement boundary, including non-call grouping
             // and subscript frames that may sit above an unfinished call.
-            // A semicolon inside a for header preserves that header itself.
+            // A declaration colon also starts a new statement outside a
+            // function parameter list. A semicolon inside a for header
+            // preserves that header itself.
             while (!stack.empty() && stack.back().delimiter != K::LeftBrace &&
                    !(tok.kind == K::Semicolon && stack.back().for_header)) {
                 stack.pop_back();
