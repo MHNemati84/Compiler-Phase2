@@ -375,6 +375,10 @@ private:
     }
 
     NodeId primary() {
+        // A name followed by ':' cannot start an expression in B-Minor.
+        // Preserve the name for declaration recovery instead of swallowing
+        // it as an argument after an unfinished call or expression.
+        if (declaration_start()) fail("expected expression before declaration");
         const Token token = current();
         N kind;
         switch (token.kind) {

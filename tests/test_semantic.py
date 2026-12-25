@@ -282,6 +282,14 @@ f(g(a_int), |"""
         self.assertEqual(c["context"], "expression")
         self.assertIsNone(c["expected_type"])
 
+    def test_parser_keeps_declaration_after_unfinished_call(self):
+        src = ("f:function void(c:char); "
+               "main:function integer()={ f(\n next:integer=1; print next; return 0;}")
+        self.assertEqual(codes(src), ["syntax-error"])
+        n=next(s for s in symbols(src)["symbols"] if s["name"] == "next")
+        self.assertEqual(n["type"], "integer")
+        self.assertEqual(len(n["references"]), 1)
+
     def test_completion_call_result_not_grouped_callee(self):
         src = ("f:function void(c:char); g:function integer(i:integer); "
                "main:function integer()={ g(f)(|")
