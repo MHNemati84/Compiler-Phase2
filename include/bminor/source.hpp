@@ -29,10 +29,13 @@ struct Source {
 };
 
 struct Diagnostic {
-    enum class Phase { Lexical, Syntax };
+    enum class Phase { Lexical, Syntax, Semantic };
+    enum class Severity { Error, Warning, Info };
     Phase phase;
     Span span;
     std::string message;
+    Severity severity{Severity::Error};
+    std::string code{};
 };
 
 enum class TokenKind {
@@ -48,6 +51,7 @@ enum class TokenKind {
 struct Token {
     TokenKind kind;
     Span span;
+    bool unterminated{}; // Lexer reached a recovery boundary before the closing delimiter.
 };
 
 struct LexResult {

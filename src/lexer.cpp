@@ -80,10 +80,12 @@ private:
         return ch;
     }
 
-    void emit(K kind) { result_.tokens.push_back({kind, {start_, position_}}); }
+    void emit(K kind, bool unterminated = false) {
+        result_.tokens.push_back({kind, {start_, position_}, unterminated});
+    }
 
-    void invalid(std::string message) {
-        emit(K::Invalid);
+    void invalid(std::string message, bool unterminated = false) {
+        emit(K::Invalid, unterminated);
         result_.diagnostics.push_back({Diagnostic::Phase::Lexical,
                                        {start_, position_}, std::move(message)});
     }
@@ -134,7 +136,7 @@ private:
             printable = printable && content >= ' ' && content <= '~';
             ++length;
         }
-        invalid(quote == '"' ? "unterminated string literal" : "unterminated character literal");
+        invalid(quote == '"' ? "unterminated string literal" : "unterminated character literal", true);
     }
 
     void block_comment() {
@@ -144,7 +146,7 @@ private:
             advance();
         }
         if (done()) {
-            invalid("unterminated block comment");
+            invalid("unterminated block comment", true);
             return;
         }
         advance();

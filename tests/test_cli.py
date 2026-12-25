@@ -1,11 +1,12 @@
 import re
+import os
 import subprocess
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / "build" / "bminor"
+BINARY = Path(os.environ.get("BMINOR_BINARY", ROOT / "build" / ("bminor.exe" if os.name == "nt" else "bminor")))
 ANSI = re.compile(rb"\x1b\[[0-9;]*m")
 
 

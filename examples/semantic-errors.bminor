@@ -1,0 +1,22 @@
+// Intentionally invalid. The analysis must continue after each error.
+writechar: function void (c: char);
+x: integer = 10;
+
+main: function integer () = {
+    x: boolean = true;     // allowed shadowing, warning
+    local: integer;        // not initialized yet
+    print local;           // warning
+    unused: integer = 3;   // info
+    x = 7;                 // wrong assignment type
+    writechar(65);         // wrong argument type
+    writechar();           // wrong argument count
+    print missing;         // undefined symbol
+    values: array[2] integer = {1, true};
+    print values[false];   // wrong index type
+    if (1) print "bad condition";
+    local: char;           // duplicate declaration
+    @;                     // lexical error
+    malformed: integer = ; // syntax error
+    tail: boolean = 7;     // still checked after previous errors
+    return true;           // return type mismatch
+}

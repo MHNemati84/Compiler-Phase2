@@ -32,7 +32,7 @@ try {
     }
 
     Write-Host '[2/2] Running Python CLI tests...'
-    & $python.Source 'tests/test_cli.py'
+    & $python.Source '-m' 'unittest' 'discover' '-s' 'tests' '-v'
     if ($LASTEXITCODE -ne 0) {
         throw "Tests failed (exit code $LASTEXITCODE)."
     }

@@ -83,7 +83,9 @@ void dump_ast(std::ostream& out, const Source& source, const Ast& ast) {
         }
         out << " @" << node.span.begin.line << ':' << node.span.begin.column
             << '-' << node.span.end.line << ':' << node.span.end.column
-            << " type=" << node.type_annotation.value_or("null") << '\n';
+            << " type=" << node.type_annotation.value_or("null");
+        if (node.symbol_annotation) out << " symbol=" << *node.symbol_annotation;
+        out << '\n';
         for (auto it = node.children.rbegin(); it != node.children.rend(); ++it) {
             pending.emplace_back(*it, depth + 1);
         }

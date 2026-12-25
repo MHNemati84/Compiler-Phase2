@@ -1,0 +1,19 @@
+// Valid declarations and functions, plus a legal shadowing warning.
+g: integer = 10;
+factorial: function integer (n: integer);
+
+main: function integer () = {
+    values: array [3] integer = {1,2,3};
+    answer: integer = factorial(values[2]);
+    {
+        g: boolean = true;
+        if (g) print answer;
+    }
+    print g;
+    return 0;
+}
+
+factorial: function integer (n: integer) = {
+    if (n <= 1) return 1;
+    return n * factorial(n - 1);
+}

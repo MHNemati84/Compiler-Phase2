@@ -1,0 +1,5 @@
+writechar: function void (c: char);
+main: function integer () = {
+    a_integer: integer = 65;
+    z_char: char = 'A';
+    writechar(

@@ -28,6 +28,8 @@ struct Node {
     // Optional children use no_node in their respective slots.
     std::vector<NodeId> children;
     std::optional<std::string> type_annotation;
+    bool incomplete{}; // recovered block with missing closing brace
+    std::optional<std::size_t> symbol_annotation{}; // resolved symbol ID, Phase 2
 };
 
 struct Ast {

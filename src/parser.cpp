@@ -227,6 +227,8 @@ private:
             } else {
                 expect(K::Semicolon);
             }
+            if (body != no_node && result_.ast.nodes[body].incomplete)
+                return node(N::FunctionDecl, {name.span.begin, span(body).end}, name, {type, params, body});
             return finished(N::FunctionDecl, name.span.begin, name, {type, params, body});
         }
 
@@ -253,8 +255,10 @@ private:
         if (at(K::End)) {
             result_.diagnostics.push_back({Diagnostic::Phase::Syntax, current().span,
                                            "expected }, found EOF"});
-            return node(N::Block, {open.span.begin, current().span.end},
-                        std::nullopt, std::move(statements));
+            auto id = node(N::Block, {open.span.begin, current().span.end},
+                           std::nullopt, std::move(statements));
+            result_.ast.nodes[id].incomplete = true;
+            return id;
         }
         take();
         return finished(N::Block, open.span.begin, std::nullopt, std::move(statements));
