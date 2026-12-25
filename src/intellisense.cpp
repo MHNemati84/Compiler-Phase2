@@ -21,6 +21,7 @@ struct Frame {
     SymbolId callee{no_id};
     std::size_t argument{};
     bool for_header{};
+    bool call_syntax{}; // call-shaped parentheses, even with an unresolved callee
     bool parameter_list{};
 };
 
@@ -129,6 +130,7 @@ Completion complete(const Source& source, const std::vector<Token>& tokens,
             Frame frame{tok.kind};
             frame.for_header = tok.kind == K::LeftParen && i > 0 && before[i-1].kind == K::For;
             if (tok.kind == K::LeftParen && i) {
+                frame.call_syntax = ends_expression(before,i-1);
                 // A function header is the one valid occurrence of a
                 // declaration colon inside a parameter list.
                 frame.parameter_list = i >= 2 && before[i-2].kind == K::Function;
@@ -173,7 +175,12 @@ Completion complete(const Source& source, const std::vector<Token>& tokens,
     }
     for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
         if (it->delimiter == K::LeftBrace || it->delimiter == K::LeftBracket) break;
-        if (it->callee == no_id) continue;
+        // Grouping parentheses are transparent, but an unresolved or
+        // non-callable inner callee must not borrow the outer signature.
+        if (it->callee == no_id) {
+            if (it->call_syntax || it->parameter_list) break;
+            continue;
+        }
         const auto& params = sem.symbols[it->callee].type.parameters;
         r.context = "argument";
         if (it->argument < params.size() && known(params[it->argument])) r.expected = params[it->argument];

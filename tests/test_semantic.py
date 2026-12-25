@@ -301,6 +301,25 @@ f(g(a_int), |"""
         self.assertEqual(n["type"], "integer")
         self.assertEqual(len(n["references"]), 1)
 
+    def test_completion_unknown_nested_call_blocks_outer_type(self):
+        prefix = ("f:function void(c:char); g:function char(i:integer); "
+                  "main:function integer()={ num:integer=1; ch:char='a'; ")
+        for inner in ("unknown(", "((unknown))(", "num(", "g(num)("):
+            with self.subTest(inner=inner):
+                c=complete(prefix+"f("+inner+"|")
+                self.assertIsNone(c["expected_type"])
+                self.assertTrue(all(s["rank"] == 0 for s in c["suggestions"]))
+                self.assertIn("num", [s["name"] for s in c["suggestions"]])
+
+    def test_completion_grouping_and_known_nested_call_still_rank(self):
+        prefix = ("f:function void(c:char); g:function char(i:integer); "
+                  "main:function integer()={ num:integer=1; ch:char='a'; ")
+        self.assertEqual(complete(prefix+"f((|")["expected_type"], "char")
+        self.assertEqual(complete(prefix+"f(g(|")["expected_type"], "integer")
+        self.assertEqual(complete(prefix+"f(g(num),|")["expected_type"], None)
+        c=complete("f:function void(a:integer, b:ch|")
+        self.assertEqual([s["name"] for s in c["suggestions"]], ["char"])
+
     def test_completion_call_result_not_grouped_callee(self):
         src = ("f:function void(c:char); g:function integer(i:integer); "
                "main:function integer()={ g(f)(|")
